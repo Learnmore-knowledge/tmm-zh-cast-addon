@@ -413,6 +413,26 @@ ZhCastTvShowProvider initialized
 
 可以通过 `zh-cast-overrides.tsv` 修正个别角色名。
 
+### 单字符剧集目录名导致识别成 Season 1
+
+tinyMediaManager 的电视剧扫描器会把长度为 1 的目录当作额外一层分类目录处理。
+
+例如：
+
+```text
+国产剧集/宫/Season 1
+```
+
+`宫` 只有一个字符，tMM 会把它当作分类目录，然后把下面的 `Season 1` 当成剧集，最终显示为 `Season 1`。
+
+处理方式是把剧集目录改成至少两个字符，例如：
+
+```text
+国产剧集/宫 (2011)/Season 1
+```
+
+`tvshow.nfo` 里的标题仍然可以是 `宫`，tMM 会优先读取 NFO 中的标题，显示名仍是 `宫`。
+
 ### 电视剧识别不全
 
 运行：
