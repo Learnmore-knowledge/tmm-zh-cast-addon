@@ -1,0 +1,11 @@
+﻿__pycache__/
+*.pyc
+*.pyo
+*.log
+*.bak
+*.bak-*
+*.tmp
+.env
+.venv/
+addon/build/
+.tmm-research/
