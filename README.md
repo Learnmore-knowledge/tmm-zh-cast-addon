@@ -6,6 +6,10 @@
 
 <https://github.com/Learnmore-knowledge/tmm-zh-cast-addon>
 
+最新发布下载：
+
+<https://github.com/Learnmore-knowledge/tmm-zh-cast-addon/releases/latest>
+
 ## 功能
 
 - 把 TMDb 返回的演员角色名转换为中文
