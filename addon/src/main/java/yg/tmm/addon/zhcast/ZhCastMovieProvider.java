@@ -102,13 +102,21 @@ public final class ZhCastMovieProvider implements IMovieMetadataProvider, IMovie
         }
         List<Person> cast = new ArrayList<>(metadata.getCastMembers());
         List<String> actorNames = new ArrayList<>();
+        boolean needRoleResolution = false;
         for (Person person : cast) {
-            if (person != null && person.getName() != null && !person.getName().trim().isEmpty()) {
+            if (person == null || person.getName() == null || person.getName().trim().isEmpty()) {
+                continue;
+            }
+            if (person.getType() == Person.Type.ACTOR || person.getType() == Person.Type.GUEST) {
                 actorNames.add(person.getName().trim());
+                if (person.getRole() != null && !ZhRoleResolver.isChinese(person.getRole())) {
+                    needRoleResolution = true;
+                }
             }
         }
-        Map<String, String> roles = ZhRoleResolver.resolveRoles(metadata.getTitle(), metadata.getOriginalTitle(), actorNames,
-                extraTitles, online, actorPages, douban, metadata.getYear());
+        Map<String, String> roles = needRoleResolution
+                ? ZhRoleResolver.resolveRoles(metadata.getTitle(), metadata.getOriginalTitle(), actorNames, extraTitles, online, actorPages, douban, metadata.getYear())
+                : java.util.Collections.emptyMap();
         List<String> unresolved = new ArrayList<>();
         for (Person person : cast) {
             if (person == null || person.getName() == null || person.getRole() == null) {
