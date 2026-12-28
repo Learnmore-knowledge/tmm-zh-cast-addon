@@ -85,7 +85,7 @@ public final class ZhCastMovieProvider implements IMovieMetadataProvider, IMovie
     }
 
     private void translate(MediaMetadata metadata, List<String> extraTitles) {
-        if (metadata == null || metadata.getCastMembers() == null || metadata.getCastMembers().isEmpty()) {
+        if (metadata == null) {
             return;
         }
         boolean online = true;
@@ -137,5 +137,7 @@ public final class ZhCastMovieProvider implements IMovieMetadataProvider, IMovie
                 }
             }
         }
+        ZhRoleResolver.translateMetadataTexts(metadata, machine, false);
+        ZhRoleResolver.translatePersonNames(metadata, machine);
     }
 }

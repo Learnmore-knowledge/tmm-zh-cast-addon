@@ -1,4 +1,4 @@
-﻿# tinyMediaManager 中文角色名插件
+# tinyMediaManager 中文角色名插件
 
 一个用于 **tinyMediaManager v5** 的中文元数据增强插件，并把媒体库索引、演员角色查询和繁转简工具一起开源。
 
@@ -13,7 +13,10 @@
 ## 功能
 
 - 把 TMDb 返回的演员角色名转换为中文
-- 把电影、电视剧、季信息中的繁体文本转换为简体
+- 把演员、演职人员姓名和角色名转换为简体中文
+- 电影/电视剧标题、剧情、标语、系列名，季名称、季简介，剧集标题与剧情自动翻译
+- **平台中文优先**：TMDb 等平台已返回中文时直接采用中文，不再机器翻译；只有平台文本没有中文（或含日文假名）时才使用机器翻译兜底，最后统一繁转简
+- 剧集列表、剧集元数据两条路径都支持翻译；可用 `translateEpisodeList` 控制剧集列表翻译
 - 演员角色解析顺序：
   1. 内置映射和用户覆盖表
   2. 豆瓣演员表
@@ -133,6 +136,7 @@ onlineLookup=true
 onlineActorLookup=true
 doubanLookup=true
 machineTranslate=true
+translateEpisodeList=true
 ```
 
 含义：
@@ -142,7 +146,8 @@ machineTranslate=true
 | `onlineLookup` | `true` | 查询中文维基作品页 |
 | `onlineActorLookup` | `true` | 查询中文维基演员履历页 |
 | `doubanLookup` | `true` | 查询豆瓣演员表 |
-| `machineTranslate` | `true` | 官方来源未命中时，用机器翻译生成中文角色名 |
+| `machineTranslate` | `true` | 官方来源未命中时，用机器翻译生成中文角色名、姓名，以及无中文的标题/剧情/季简介/集简介 |
+| `translateEpisodeList` | `true` | 刮削剧集列表时也翻译其中不含中文的剧集标题和剧情；关闭后仍会在逐集刮削时翻译 |
 
 如果所在网络无法访问 Google，或不想使用机器翻译，可以设置为：
 
@@ -178,6 +183,48 @@ Docker 版：
 examples/zh-cast-overrides.example.tsv
 ```
 
+## 元数据覆盖 / 图片覆盖
+
+tinyMediaManager 的官方 addon API 只能注册刮削器（provider），不能修改核心的“不要覆盖现有数据”逻辑。核心代码中，元数据、图片、预告片共用同一个 `overwriteExistingItems` 开关，所以只在插件里加两个复选框无法真正拦住核心写图片。
+
+本仓库附带独立的覆盖策略工具：
+
+```text
+tools/tmm-overwrite-policy/
+```
+
+它是本地策略工具，不是 tMM 刮削器 addon；在关闭 tMM 后修改 `movies.json` / `tvShows.json`：
+
+- **允许覆盖元数据 + 禁止图片**（推荐）
+  - `doNotOverwriteExistingData=false`
+  - 从 `scraperMetadataConfig`、`tvShowScraperMetadataConfig`、`episodeScraperMetadataConfig` 中移除所有图片字段
+  - `writeActorImages=false`
+  - `extractArtworkFromVsmeta=false`
+- **禁止元数据 + 禁止图片**
+  - `doNotOverwriteExistingData=true`
+- **只覆盖图片**
+  - 只保留图片字段，`writeActorImages=true`
+- **同时覆盖元数据和图片**
+  - `doNotOverwriteExistingData=false`，并且保留图片字段
+
+Windows 双击：
+
+```text
+tools\tmm-overwrite-policy\Start.cmd
+```
+
+勾选“允许覆盖已有元数据”和“允许覆盖已有图片”后应用。工具会阻止 tMM 正在运行时修改配置，并自动备份原 JSON。
+
+命令行等价方式：
+
+```powershell
+python tools\tmm-overwrite-policy\apply_overwrite_policy.py 1 0
+```
+
+两个参数依次是：元数据覆盖 `1/0`、图片覆盖 `1/0`。
+
+这工具只改配置；要保护已有的手工选图，刮削时还必须确保“刮削下列项目”里没有勾选任何图片字段。只勾选“允许覆盖元数据”后，tMM 会重新写入平台中文元数据，但不会触碰海报、背景图、季图、集缩略图和演员图。
+
 ## 使用插件刮削
 
 在 tinyMediaManager 中选择电影或电视剧，点击“刮削”。
@@ -204,6 +251,16 @@ examples/zh-cast-overrides.example.tsv
 - 只保留“电视剧”字段列表
 
 这样不会对全部 25,000 多集进行逐集重抓。
+
+如果需要翻译现有剧集的集标题、集简介、分集演员/演职人员，在剧集列表右键选择：
+
+```text
+刮削集元数据
+```
+
+并保持“不要覆盖现有数据”不勾选。插件会在逐集刮削时翻译平台没有中文的标题和简介；如果 TMDb 之后补了中文，下一次覆盖刮削会直接使用平台中文。
+
+`translateEpisodeList=true` 时，刮削电视剧主元数据也会顺带翻译剧集列表；大库可以先在 provider 配置里设为 `false`，只在需要时逐集刮削。
 
 ## 媒体库索引
 

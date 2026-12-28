@@ -17,6 +17,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +45,7 @@ public final class ZhCastTvShowProvider implements ITvShowMetadataProvider, ITvS
         info.getConfig().addBoolean("onlineActorLookup", true);
         info.getConfig().addBoolean("doubanLookup", true);
         info.getConfig().addBoolean("machineTranslate", true);
+        info.getConfig().addBoolean("translateEpisodeList", true);
         info.getConfig().load();
         this.providerInfo = info;
         this.delegate = MediaProviders.getProviderById("tmdb", ITvShowMetadataProvider.class);
@@ -68,8 +70,19 @@ public final class ZhCastTvShowProvider implements ITvShowMetadataProvider, ITvS
     @Override
     public List<MediaMetadata> getEpisodeList(TvShowSearchAndScrapeOptions options) throws ScrapeException {
         List<MediaMetadata> episodes = delegate(options).getEpisodeList(options);
+        boolean machine = true;
+        boolean translateEpisodes = true;
+        try {
+            machine = providerInfo.getConfig().getValueAsBool("machineTranslate");
+            translateEpisodes = providerInfo.getConfig().getValueAsBool("translateEpisodeList");
+        }
+        catch (Exception ignored) {
+        }
         if (episodes != null) {
             for (MediaMetadata episode : episodes) {
+                if (translateEpisodes) {
+                    ZhRoleResolver.translateMetadataTexts(episode, machine, false);
+                }
                 ZhRoleResolver.simplifyMetadata(episode);
             }
         }
@@ -118,9 +131,8 @@ public final class ZhCastTvShowProvider implements ITvShowMetadataProvider, ITvS
         episode.mergeFrom(tmdbEpisode);
 
         ShowInfo show = showInfo(zhOptions, tmdb);
-        if (show != null) {
-            translate(episode, show.title, show.originalTitle, show.extraTitles);
-        }
+        translate(episode, show == null ? "" : show.title, show == null ? "" : show.originalTitle,
+                show == null ? Collections.emptyList() : show.extraTitles);
         ZhRoleResolver.simplifyMetadata(episode);
         return episode;
     }
@@ -198,7 +210,7 @@ public final class ZhCastTvShowProvider implements ITvShowMetadataProvider, ITvS
     }
 
     private void translate(MediaMetadata metadata, String title, String originalTitle, Collection<String> extraTitles) {
-        if (metadata == null || metadata.getCastMembers() == null || metadata.getCastMembers().isEmpty()) {
+        if (metadata == null) {
             return;
         }
         boolean online = true;
@@ -251,6 +263,8 @@ public final class ZhCastTvShowProvider implements ITvShowMetadataProvider, ITvS
                 }
             }
         }
+        ZhRoleResolver.translateMetadataTexts(metadata, machine, true);
+        ZhRoleResolver.translatePersonNames(metadata, machine);
     }
 
     private static final class ShowInfo {

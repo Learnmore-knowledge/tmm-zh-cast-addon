@@ -59,6 +59,7 @@ final class ZhRoleResolver {
     private static final long ACTOR_CACHE_TTL_MS = 30L * 24L * 60L * 60L * 1000L;
     private static final Map<String, Map<String, String>> DOUBAN_CACHE = new ConcurrentHashMap<>();
     private static final Map<String, String> ROLE_TRANSLATION_CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, String> TEXT_TRANSLATION_CACHE = new ConcurrentHashMap<>();
     private static final long REQUEST_INTERVAL_MS = 900L;
 
     private static final Map<String, String> EMBEDDED = new HashMap<>();
@@ -192,7 +193,14 @@ final class ZhRoleResolver {
     }
 
     static boolean isChinese(String s) {
-        return containsCjk(s);
+        return containsCjk(s) && !containsKana(s);
+    }
+
+    static boolean needsTranslation(String s) {
+        if (s == null || s.trim().isEmpty()) {
+            return false;
+        }
+        return containsKana(s) || !containsCjk(s);
     }
 
     private static boolean containsCjk(String s) {
@@ -261,6 +269,126 @@ final class ZhRoleResolver {
                 }
             }
         }
+    }
+
+    static void translateMetadataTexts(MediaMetadata md, boolean machine, boolean translateSeasonData) {
+        if (md == null) {
+            return;
+        }
+        md.setTitle(translateText(md.getTitle(), machine));
+        md.setPlot(translateText(md.getPlot(), machine));
+        md.setOutline(translateText(md.getOutline(), machine));
+        md.setTagline(translateText(md.getTagline(), machine));
+        md.setCollectionName(translateText(md.getCollectionName(), machine));
+        if (translateSeasonData) {
+            translateSeasonMap(md.getSeasonNames(), machine);
+            translateSeasonMap(md.getSeasonOverview(), machine);
+        }
+    }
+
+    private static void translateSeasonMap(Map<MediaEpisodeGroup, Map<Integer, String>> map, boolean machine) {
+        if (map == null) {
+            return;
+        }
+        for (Map<Integer, String> values : map.values()) {
+            if (values == null) {
+                continue;
+            }
+            for (Map.Entry<Integer, String> e : values.entrySet()) {
+                e.setValue(translateText(e.getValue(), machine));
+            }
+        }
+    }
+
+    static void translatePersonNames(MediaMetadata md, boolean machine) {
+        if (md == null || md.getCastMembers() == null) {
+            return;
+        }
+        for (Person person : md.getCastMembers()) {
+            if (person == null) {
+                continue;
+            }
+            String name = person.getName();
+            if (needsTranslation(name)) {
+                String translated = translateText(name, machine);
+                if (translated != null && !translated.trim().isEmpty()) {
+                    person.setName(translated);
+                }
+            }
+        }
+    }
+
+    static String translateText(String value, boolean machine) {
+        if (value == null || value.trim().isEmpty()) {
+            return value;
+        }
+        if (!needsTranslation(value)) {
+            return simplify(value);
+        }
+        if (!machine) {
+            return simplify(value);
+        }
+        String cached = TEXT_TRANSLATION_CACHE.get(value);
+        if (cached != null) {
+            return simplify(cached);
+        }
+        Map<String, String> translated = machineTranslateTexts(Collections.singletonList(value));
+        String result = translated.get(value);
+        return result == null || result.trim().isEmpty() ? simplify(value) : simplify(result);
+    }
+
+    static Map<String, String> machineTranslateTexts(Collection<String> texts) {
+        Map<String, String> out = new HashMap<>();
+        if (texts == null || texts.isEmpty()) {
+            return out;
+        }
+        List<String> pending = new ArrayList<>();
+        for (String text : texts) {
+            if (text == null || text.trim().isEmpty() || !needsTranslation(text)) {
+                continue;
+            }
+            String cached = TEXT_TRANSLATION_CACHE.get(text);
+            if (cached != null) {
+                out.put(text, cached);
+            }
+            else if (!pending.contains(text)) {
+                pending.add(text);
+            }
+        }
+        Map<String, String> headers = new HashMap<>();
+        headers.put("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36");
+        for (int offset = 0; offset < pending.size(); offset += 20) {
+            List<String> batch = pending.subList(offset, Math.min(offset + 20, pending.size()));
+            StringBuilder url = new StringBuilder("https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=zh-CN");
+            for (String text : batch) {
+                url.append("&q=").append(URLEncoder.encode(text, StandardCharsets.UTF_8));
+            }
+            try {
+                JsonElement result = httpJson(url.toString(), headers);
+                if (result == null || !result.isJsonArray()) {
+                    continue;
+                }
+                JsonArray arr = result.getAsJsonArray();
+                for (int i = 0; i < batch.size() && i < arr.size(); i++) {
+                    JsonElement item = arr.get(i);
+                    if (item != null && item.isJsonArray() && item.getAsJsonArray().size() > 0) {
+                        item = item.getAsJsonArray().get(0);
+                    }
+                    if (item == null || !item.isJsonPrimitive()) {
+                        continue;
+                    }
+                    String translated = item.getAsString();
+                    if (translated != null && containsCjk(translated)) {
+                        translated = simplify(translated);
+                        TEXT_TRANSLATION_CACHE.put(batch.get(i), translated);
+                        out.put(batch.get(i), translated);
+                    }
+                }
+            }
+            catch (Exception ignored) {
+            }
+        }
+        return out;
     }
 
     private static List<String> titleCandidates(String title, String originalTitle, Collection<String> extraTitles) {
@@ -539,7 +667,7 @@ final class ZhRoleResolver {
         }
         List<String> pending = new ArrayList<>();
         for (String role : roles) {
-            if (role == null || role.trim().isEmpty() || containsCjk(role)) {
+            if (role == null || role.trim().isEmpty() || isChinese(role)) {
                 continue;
             }
             String cached = ROLE_TRANSLATION_CACHE.get(role);
@@ -554,7 +682,7 @@ final class ZhRoleResolver {
         headers.put("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36");
         for (int offset = 0; offset < pending.size(); offset += 20) {
             List<String> batch = pending.subList(offset, Math.min(offset + 20, pending.size()));
-            StringBuilder url = new StringBuilder("https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=zh-CN");
+            StringBuilder url = new StringBuilder("https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=zh-CN");
             for (String role : batch) {
                 url.append("&q=").append(URLEncoder.encode(role, StandardCharsets.UTF_8));
             }
@@ -566,7 +694,10 @@ final class ZhRoleResolver {
                 JsonArray arr = result.getAsJsonArray();
                 for (int i = 0; i < batch.size() && i < arr.size(); i++) {
                     JsonElement item = arr.get(i);
-                    if (!item.isJsonPrimitive()) {
+                    if (item != null && item.isJsonArray() && item.getAsJsonArray().size() > 0) {
+                        item = item.getAsJsonArray().get(0);
+                    }
+                    if (item == null || !item.isJsonPrimitive()) {
                         continue;
                     }
                     String translated = item.getAsString();
