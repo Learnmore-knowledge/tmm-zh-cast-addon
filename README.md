@@ -390,6 +390,43 @@ powershell -ExecutionPolicy Bypass -File .\tools\tmm-library-indexer\run_full_zh
 
 这个脚本会运行很长时间，期间需要保持 tinyMediaManager 界面关闭。
 
+## 已有 NFO 演职人员姓名翻译
+
+插件只在下一次刮削时翻译姓名和剧组职位；更新插件不会自动回写旧 NFO。  
+如果旧电影 NFO 里还有 `Tim Faraday`、`Naomi Joy Todd`、`Executive Producer`、`Camera` 这类英文，可以用：
+
+```text
+tools/tmm-nfo-person-translator/translate_movie_nfo_people.py
+```
+
+它会只改电影 NFO 里的：
+
+- `actor/name`、`actor/role`
+- `producer/name`、`producer/role`
+- `crew/name`、`crew/role` 的 `subrole` 属性
+- `director`、`credits`、`writer` 姓名
+
+不会改图片、评分、剧情和其他电影字段。已含中文的姓名/角色会保留；英文职务优先用内置对照表翻译，其他英文姓名用 Google 机器翻译兜底，翻译结果仍不含中文时保留原文。
+
+试运行：
+
+```powershell
+python tools\tmm-nfo-person-translator\translate_movie_nfo_people.py --dry-run `
+  "\\NAS\Media\影视资源\电影" `
+  "\\NAS\Media\影视资源\动画电影"
+```
+
+执行并备份：
+
+```powershell
+python tools\tmm-nfo-person-translator\translate_movie_nfo_people.py `
+  --backup-dir "D:\tmm-nfo-backup" `
+  "\\NAS\Media\影视资源\电影" `
+  "\\NAS\Media\影视资源\动画电影"
+```
+
+执行后需要让 Emby/tMM 重新读取 NFO 或刷新元数据。以后新的刮削会直接由插件翻译；TMDb 补了官方中文后，下一次覆盖刮削会采用官方中文。
+
 ## 繁转简工具
 
 脚本：
